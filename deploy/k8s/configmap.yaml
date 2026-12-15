@@ -1,0 +1,56 @@
+# Declarative firewall config. Edit here and `kubectl rollout restart` to apply
+# (the pod reads these at startup). policy.yaml is mounted as a file and pointed
+# at by STRATIGATE_POLICY; upstreams.json is injected as the STRATIGATE_UPSTREAMS
+# env value.
+#
+# policy.yaml below is a STARTING POINT, not a demo: it loads, and it lets
+# nothing through. Every upstream tool is gated and there is no pattern to run
+# one in, so the gateway starts and refuses every upstream call until you
+# write the patterns your agents should follow. Set `upstreams.json` to your
+# in-cluster MCP Services (DNS like http://my-upstream.stratigate.svc:PORT/sse)
+# and write the policy for their tools. Worked examples and the authoring
+# guide are in the TMSPL repository (examples/, POLICY-AUTHORING.md).
+#
+# A test loads this exact document (tests/test_shipped_manifests.py), so it
+# cannot fall behind the policy language unnoticed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: stratigate-config
+  namespace: stratigate
+  labels:
+    app.kubernetes.io/name: stratigate
+data:
+  # No upstreams by default. Replace with a JSON array of upstream objects, e.g.
+  #   [{"name":"svc8090","transport":"sse","url":"http://demo-mcp.stratigate.svc:8090/sse"}]
+  upstreams.json: |
+    []
+
+  policy.yaml: |
+    # Nothing is allowed until you say what is.
+    #
+    # `default: gated` means every upstream tool may be called only inside an
+    # execution of a pattern, at a step that names it. There are no patterns
+    # here yet, and plans a model writes itself are off unless you turn them
+    # on, so every upstream call is refused. That is the safe way to start.
+    #
+    # Add your own, for example:
+    #
+    #   patterns:
+    #     - name: look-then-fix
+    #       steps:
+    #         - {name: look, tools: [ops__get_status], min_calls: 1}
+    #         - name: fix
+    #           tools: [ops__restart]
+    #           requires:
+    #             - required_call: ops__get_status
+    #               arg_binding:
+    #                 - {required_call_result_path: service, gated_call_arg: service}
+    #
+    # A tool is named <upstream>__<tool>, with the upstream's name from
+    # upstreams.json above.
+    version: 1
+    description: Starting point. Gates every upstream tool; allows none yet.
+    classification:
+      default: gated
+    patterns: []

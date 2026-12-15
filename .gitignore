@@ -1,0 +1,20 @@
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# credentials: never commit
+.env
+.env.*
+*.kubeconfig
+
+# what a gateway run from a checkout leaves behind
+*.db
+*.db-shm
+*.db-wal
+*.log
+.gate-identity.json
+.gate-identity.json.*
+.policy-pull-cache.yaml
