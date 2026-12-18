@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: stratigate
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secret.yaml
+  - deployment.yaml
+  - service.yaml
+
+# Central place to set the image tag. After building, either load the tag below
+# into your local cluster, or change newTag here.
+images:
+  - name: stratigate
+    newTag: latest

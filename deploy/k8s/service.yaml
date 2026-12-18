@@ -1,0 +1,17 @@
+# ClusterIP: reachable only from inside the cluster. Test from your machine with
+#   kubectl -n stratigate port-forward svc/stratigate 8082:8082
+apiVersion: v1
+kind: Service
+metadata:
+  name: stratigate
+  namespace: stratigate
+  labels:
+    app.kubernetes.io/name: stratigate
+spec:
+  type: ClusterIP
+  selector:
+    app: stratigate
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http

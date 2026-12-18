@@ -1,0 +1,124 @@
+# Single-replica by design: session state lives in memory (STRATIGATE_STORE=memory),
+# so it is per-pod and does not survive a restart. A second replica would not
+# share sessions, and there is no PVC. `Recreate` ensures the old pod is gone
+# before the new one starts (no two pods briefly holding divergent state).
+# HA / horizontal scale would require a shared store — not built yet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stratigate
+  namespace: stratigate
+  labels:
+    app.kubernetes.io/name: stratigate
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: stratigate
+  template:
+    metadata:
+      labels:
+        app: stratigate
+        app.kubernetes.io/name: stratigate
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stratigate
+          image: stratigate:latest
+          # Use the image loaded into the local cluster; never pull from a registry.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8082
+          env:
+            # Keep all session state in memory — nothing on disk, nothing
+            # survives a restart. This is the deliberate choice for this gate.
+            - name: STRATIGATE_STORE
+              value: "memory"
+            - name: STRATIGATE_HOST
+              value: "0.0.0.0"
+            - name: STRATIGATE_PORT
+              value: "8082"
+            - name: STRATIGATE_TRANSPORT
+              value: "sse"
+            - name: STRATIGATE_POLICY
+              value: "/etc/stratigate/policy.yaml"
+            # Upstream tools are reachable only through a PROFILE. Root (/sse)
+            # serves the gateway's own tools and nothing else. This defines one
+            # profile over the one upstream, served at /main/sse, using the
+            # policy above (a profile may name its own with "policy": "...").
+            - name: STRATIGATE_PROFILES
+              value: '{"main": {"upstreams": ["svc8090"]}}'
+            # Upstream MCP servers as a JSON array (see configmap.yaml).
+            - name: STRATIGATE_UPSTREAMS
+              valueFrom:
+                configMapKeyRef:
+                  name: stratigate-config
+                  key: upstreams.json
+            # Per-gate endpoint credential (A2), mounted from the Secret so it
+            # never appears in `kubectl describe pod` env output. The file may
+            # hold several tokens (one per line) for rotation.
+            - name: STRATIGATE_AUTH_TOKEN_FILE
+              value: "/etc/stratigate-auth/token"
+          volumeMounts:
+            - name: config
+              mountPath: /etc/stratigate
+              readOnly: true
+            - name: auth
+              mountPath: /etc/stratigate-auth
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # Real HTTP probes (health.py). Both endpoints are unauthenticated
+          # by design — kubelet cannot send the bearer credential. Liveness
+          # uses /healthz (process up) so a wedged store demotes the pod from
+          # the Service via readiness instead of restart-looping it.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30          # ~60s to come up
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: config
+          configMap:
+            name: stratigate-config
+        - name: auth
+          secret:
+            secretName: stratigate-auth
+        - name: tmp
+          emptyDir: {}

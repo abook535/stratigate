@@ -1,0 +1,12 @@
+[
+  {
+    "name": "svc8090",
+    "transport": "sse",
+    "url": "http://localhost:8090/sse"
+  },
+  {
+    "name": "svc8091",
+    "transport": "sse",
+    "url": "http://localhost:8091/sse"
+  }
+]

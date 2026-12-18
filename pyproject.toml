@@ -1,0 +1,47 @@
+[project]
+name = "stratigate"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    # The policy language and engine, from its public repo at a pinned commit.
+    # In the development repo a root-level pyproject.toml redirects this name
+    # to the working copy, so this line is never edited for development.
+    "tmspl @ git+https://github.com/abook535/tmspl@8df6aa30e96b533b385581c37ab8dc5eaac2d5d2",
+    "fastmcp>=3.2.4",
+    "pyyaml>=6",
+    "httpx>=0.27",   # outbound HTTP for linkage `call: {http: ...}` (also pulled by fastmcp)
+]
+
+[project.scripts]
+sgctl = "sgctl.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# TMSPL is named by URL above; hatchling refuses that unless told it is meant.
+[tool.hatch.metadata]
+allow-direct-references = true
+
+# Flat gateway modules stay importable from the source tree; the wheel only
+# needs the CLI package so `sgctl` lands on PATH after `uv sync`.
+[tool.hatch.build.targets.wheel]
+packages = ["sgctl"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    # Not in `addopts` here: this suite is already ~11s serial, and its tests
+    # drive process-level singletons (`router.SUBGATEWAYS`, the engine
+    # contextvar, import-time upstream probing). Those are per-WORKER under
+    # xdist and it passes clean with `-n 8` (11s -> 5s), but the default stays
+    # serial so a failure is never confused for a parallelism artefact.
+    # Pass `-n 8` explicitly when the whole suite is the bottleneck.
+    "pytest-xdist>=3.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

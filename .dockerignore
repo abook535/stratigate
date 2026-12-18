@@ -1,0 +1,43 @@
+# Build venv fresh inside the image — never ship the host's WSL .venv.
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local SQLite state / provenance DB — must not leak into the image.
+*.db
+*.db-shm
+*.db-wal
+
+# Not needed at runtime.
+tests/
+deploy/
+Dockerfile
+.dockerignore
+.cursor/
+PLAN.md
+README.md
+
+# A second guard: the Dockerfile names the files it copies, and none of these
+# is among them. They are what a gateway run from this folder leaves behind
+# or is configured by, and must never be in an image.
+.gate-identity.json
+.gate-identity.json.*
+policies/
+policy.yaml
+policy.yml
+policy.json
+policy.d/
+profiles.json
+upstreams.json
+inject.json
+*.log
+.env
+.env.*
+*token*
+*.key
+*.pem
+SECURITY.md
+scripts/
+*.sh
+verify-*
